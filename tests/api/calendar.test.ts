@@ -106,11 +106,16 @@ describe('GET /api/calendar/upcoming', () => {
   });
 
   it('aggregates and formats upcoming movies, shows, and games', async () => {
+    const futureMovieDate = new Date(Date.now() + 86400_000 * 14).toISOString().slice(0, 10);
+    const futureShowDate = new Date(Date.now() + 86400_000 * 10).toISOString().slice(0, 10);
+
     mockGetUpcomingMovies.mockResolvedValue({
-      results: [{ id: 1, title: 'Upcoming Movie', release_date: '2026-12-01', vote_average: 8.2 }],
+      results: [
+        { id: 1, title: 'Upcoming Movie', release_date: futureMovieDate, vote_average: 8.2 },
+      ],
     });
     mockGetOnTheAirShows.mockResolvedValue({
-      results: [{ id: 2, name: 'Airing Show', first_air_date: '2026-11-28', vote_average: 7.9 }],
+      results: [{ id: 2, name: 'Airing Show', first_air_date: futureShowDate, vote_average: 7.9 }],
     });
     mockGetUpcomingGames.mockResolvedValue({
       results: [
