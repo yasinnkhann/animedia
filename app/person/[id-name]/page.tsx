@@ -7,6 +7,8 @@ import { Suspense } from 'react';
 import HorizontalScrollerSkeleton from '@/components/Skeletons/HorizontalScrollerSkeleton';
 import PersonCreditsServer from '@/components/Person/PersonCreditsServer';
 
+export const revalidate = 3600;
+
 export async function generateMetadata({
   params,
 }: {

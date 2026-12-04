@@ -7,6 +7,8 @@ import HorizontalScrollerSkeleton from '@/components/Skeletons/HorizontalScrolle
 import GamePreviewsServer from '@/components/Game/GamePreviewsServer';
 import GameRelatedServer from '@/components/Game/GameRelatedServer';
 
+export const revalidate = 3600;
+
 export async function generateMetadata({
   params,
 }: {
