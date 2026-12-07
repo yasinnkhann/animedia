@@ -70,7 +70,9 @@ const GameDetailsClient = ({
     (usersGame?.status as GameStatus | undefined) ??
     (usersGame?.rating ? 'PLAYED' : 'NOT_PLAYING');
 
-  const gameName = gameDetailsData?.gameDetails.results[0]?.name ?? '';
+  const gameResults = gameDetailsData?.gameDetails?.results;
+  const gameEntry = gameResults?.[0];
+  const gameName = gameEntry?.name ?? '';
 
   const [, startTransition] = useTransition();
 
@@ -87,16 +89,14 @@ const GameDetailsClient = ({
     });
     const poster =
       usersGame?.image ??
-      (gameDetailsData?.gameDetails.results[0]?.coverUrl
-        ? CommonMethods.getIgdbImage(gameDetailsData.gameDetails.results[0].coverUrl).toString()
-        : null);
+      (gameEntry?.coverUrl ? CommonMethods.getIgdbImage(gameEntry.coverUrl).toString() : null);
     if (poster) params.set('poster', poster);
-    if (gameDetailsData?.gameDetails.results[0]?.rating) {
-      params.set('rating', String(Math.round(gameDetailsData.gameDetails.results[0].rating)));
+    if (gameEntry?.rating) {
+      params.set('rating', String(Math.round(gameEntry.rating)));
     }
     if (usersGame?.rating) params.set('userRating', String(usersGame.rating));
     return `/api/og?${params.toString()}`;
-  }, [gameName, usersGame, gameDetailsData]);
+  }, [gameName, usersGame, gameEntry]);
 
   const addGame = ({ variables }: { variables: any }) => {
     startTransition(async () => {
@@ -247,9 +247,15 @@ const GameDetailsClient = ({
     });
   };
 
+  if (!gameResults || gameResults.length !== 1) {
+    return (
+      <section className='flex h-screen items-center justify-center'>
+        Game details are currently unavailable.
+      </section>
+    );
+  }
+
   if (
-    !gameDetailsData?.gameDetails.results ||
-    gameDetailsData.gameDetails.results.length === 0 ||
     !gamePlatformsData?.gamePlatforms ||
     !gameCompanyData?.gameCompany ||
     !gameThemesData?.gameThemes ||
@@ -262,13 +268,7 @@ const GameDetailsClient = ({
     );
   }
 
-  if (gameDetailsData.gameDetails.results.length !== 1) {
-    return (
-      <section className='flex h-screen items-center justify-center'>Error getting game</section>
-    );
-  }
-
-  const game = gameDetailsData.gameDetails.results[0];
+  const game = gameResults[0];
   const gameSummary = game.storyline || game.summary;
 
   return (

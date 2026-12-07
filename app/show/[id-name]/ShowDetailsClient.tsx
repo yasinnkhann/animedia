@@ -1,6 +1,13 @@
 'use client';
 
-import { useState, useCallback, useEffect, useMemo, useTransition } from 'react';
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+  useTransition,
+} from 'react';
 import { motion } from 'framer-motion';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -36,6 +43,24 @@ import WatchProviders from '@/components/Media/WatchProviders';
 import { WatchTrailerButton } from '@/components/Media/TrailerModal';
 import ShareModal from '@/components/Media/ShareModal';
 
+const EPISODE_DISPLAY_KEY = 'episode-count-display';
+
+const subscribeEpisodeDisplay = (callback: () => void) => {
+  window.addEventListener('storage', callback);
+  return () => window.removeEventListener('storage', callback);
+};
+
+const getEpisodeDisplaySnapshot = (): TEpisodeCountDisplay => {
+  try {
+    const value = localStorage.getItem(EPISODE_DISPLAY_KEY);
+    return value === 'season-episode' ? 'season-episode' : 'total-episodes';
+  } catch {
+    return 'total-episodes';
+  }
+};
+
+const getEpisodeDisplayServerSnapshot = (): TEpisodeCountDisplay => 'total-episodes';
+
 interface Props {
   showDetailsData: any;
   castNode: React.ReactNode;
@@ -61,7 +86,15 @@ const ShowDetailsClient = ({ showDetailsData, castNode, relatedNode }: Props) =>
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
-  const [episodeCountDisplay, setEpisodeCountDisplay] = useState<TEpisodeCountDisplay>();
+  const [episodeDisplayOverride, setEpisodeDisplayOverride] = useState<TEpisodeCountDisplay | null>(
+    null
+  );
+  const storedEpisodeDisplay = useSyncExternalStore(
+    subscribeEpisodeDisplay,
+    getEpisodeDisplaySnapshot,
+    getEpisodeDisplayServerSnapshot
+  );
+  const episodeCountDisplay = episodeDisplayOverride ?? storedEpisodeDisplay;
 
   const showDetails = showDetailsData?.showDetails;
   const showId = String(showDetails?.id ?? '');
@@ -906,31 +939,15 @@ const ShowDetailsClient = ({ showDetailsData, castNode, relatedNode }: Props) =>
   };
 
   const toggleEpisodeCountDisplay = () => {
-    if (episodeCountDisplay === 'total-episodes') {
-      localStorage.setItem('episode-count-display', 'season-episode');
-      setEpisodeCountDisplay('season-episode');
-      return;
-    }
-
-    if (episodeCountDisplay === 'season-episode') {
-      localStorage.setItem('episode-count-display', 'total-episodes');
-      setEpisodeCountDisplay('total-episodes');
-      return;
+    const next: TEpisodeCountDisplay =
+      episodeCountDisplay === 'total-episodes' ? 'season-episode' : 'total-episodes';
+    setEpisodeDisplayOverride(next);
+    try {
+      localStorage.setItem(EPISODE_DISPLAY_KEY, next);
+    } catch {
+      // Blocked storage (e.g. Safari Private Browsing / cookie restrictions) throws SecurityError.
     }
   };
-
-  useEffect(() => {
-    const checkEpisodeCountDisplay = () => {
-      const epCountDisplay = localStorage.getItem('episode-count-display');
-      if (!epCountDisplay) {
-        localStorage.setItem('episode-count-display', 'total-episodes');
-        setEpisodeCountDisplay('total-episodes');
-      } else {
-        setEpisodeCountDisplay(epCountDisplay as any);
-      }
-    };
-    checkEpisodeCountDisplay();
-  }, []);
 
   if (!showDetailsData?.showDetails || isInitialUsersShowLoading) {
     return (
