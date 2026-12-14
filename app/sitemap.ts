@@ -1,13 +1,12 @@
 import { MetadataRoute } from 'next';
 import { CLIENT_BASE_URL } from '@/utils/constants';
-import { prisma } from '@/lib/prisma';
 
 export const revalidate = 86400; // Cache sitemap for 24 hours
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date();
 
-  const staticUrls: MetadataRoute.Sitemap = [
+  return [
     {
       url: CLIENT_BASE_URL,
       lastModified,
@@ -81,49 +80,4 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.6,
     },
   ];
-
-  try {
-    const [movies, shows, games] = await Promise.all([
-      prisma.movie.findMany({
-        select: { id: true },
-        distinct: ['id'],
-        take: 150,
-      }),
-      prisma.show.findMany({
-        select: { id: true },
-        distinct: ['id'],
-        take: 150,
-      }),
-      prisma.game.findMany({
-        select: { id: true },
-        distinct: ['id'],
-        take: 150,
-      }),
-    ]);
-
-    const movieUrls: MetadataRoute.Sitemap = movies.map(m => ({
-      url: `${CLIENT_BASE_URL}/movie/${m.id}`,
-      lastModified,
-      changeFrequency: 'weekly',
-      priority: 0.6,
-    }));
-
-    const showUrls: MetadataRoute.Sitemap = shows.map(s => ({
-      url: `${CLIENT_BASE_URL}/show/${s.id}`,
-      lastModified,
-      changeFrequency: 'weekly',
-      priority: 0.6,
-    }));
-
-    const gameUrls: MetadataRoute.Sitemap = games.map(g => ({
-      url: `${CLIENT_BASE_URL}/game/${g.id}`,
-      lastModified,
-      changeFrequency: 'weekly',
-      priority: 0.6,
-    }));
-
-    return [...staticUrls, ...movieUrls, ...showUrls, ...gameUrls];
-  } catch {
-    return staticUrls;
-  }
 }
