@@ -237,6 +237,7 @@ export default function MediaCard({
       <div className={imageWrapperClasses}>
         <Link
           href={detailsRoute}
+          prefetch={false}
           onClick={handleClick}
           className='relative block h-full w-full outline-none'
         >
@@ -339,6 +340,7 @@ export default function MediaCard({
           )}
           <Link
             href={detailsRoute}
+            prefetch={false}
             onClick={handleClick}
             className={`block w-full text-inherit no-underline ${isPerson ? '' : 'mt-[-1rem]'}`}
           >
@@ -376,6 +378,7 @@ export default function MediaCard({
           )}
           <Link
             href={detailsRoute}
+            prefetch={false}
             onClick={handleClick}
             className={`text-inherit no-underline ${!isPerson ? 'mt-3' : ''}`}
           >

@@ -35,6 +35,7 @@ export default function TimelineScrollerClient({ parts, currentMovieId, mediaTyp
           <Link
             key={part.id}
             href={`/${mediaType}/${part.id}`}
+            prefetch={false}
             onClick={e => {
               if (dragging) e.preventDefault();
             }}

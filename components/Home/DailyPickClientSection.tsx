@@ -96,7 +96,7 @@ export default function DailyPickClientSection() {
           </div>
 
           <h2 className='mb-4 text-3xl font-extrabold text-foreground'>
-            <Link href={details.link} className='hover:underline'>
+            <Link href={details.link} prefetch={false} className='hover:underline'>
               {details.title}
             </Link>
           </h2>
@@ -108,6 +108,7 @@ export default function DailyPickClientSection() {
           <div>
             <Link
               href={details.link}
+              prefetch={false}
               className='inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-white shadow transition-colors hover:bg-primary/90'
             >
               Start {details.mediaType.toLowerCase()}

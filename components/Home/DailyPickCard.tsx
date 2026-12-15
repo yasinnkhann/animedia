@@ -125,7 +125,7 @@ export default async function DailyPickCard({ pick }: { pick: DailyPick }) {
           </div>
 
           <h2 className='mb-4 text-3xl font-extrabold text-foreground'>
-            <Link href={mediaLink} className='hover:underline'>
+            <Link href={mediaLink} prefetch={false} className='hover:underline'>
               {mediaTitle}
             </Link>
           </h2>
@@ -137,6 +137,7 @@ export default async function DailyPickCard({ pick }: { pick: DailyPick }) {
           <div>
             <Link
               href={mediaLink}
+              prefetch={false}
               className='inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-white shadow transition-colors hover:bg-primary/90'
             >
               Start {pick.mediaType.toLowerCase()}

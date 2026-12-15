@@ -59,6 +59,7 @@ export default function CollectionsClient({
           {/* Images Grid */}
           <Link
             href={`/collection/${collection.id}`}
+            prefetch={false}
             className='relative block h-48 w-full bg-slate-800/50'
           >
             {collection.items.length > 0 ? (
@@ -116,6 +117,7 @@ export default function CollectionsClient({
             <div className='flex items-start justify-between gap-4'>
               <Link
                 href={`/collection/${collection.id}`}
+                prefetch={false}
                 className='transition-colors hover:text-primary'
               >
                 <div className='flex items-center gap-2'>

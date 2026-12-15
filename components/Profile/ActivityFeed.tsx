@@ -89,6 +89,7 @@ const ActivityFeed = ({ activities, userName }: Props) => {
           >
             <Link
               href={getRoute()}
+              prefetch={false}
               className='relative h-20 w-14 shrink-0 overflow-hidden rounded-md shadow-md'
             >
               <Image
@@ -109,6 +110,7 @@ const ActivityFeed = ({ activities, userName }: Props) => {
               </div>
               <Link
                 href={getRoute()}
+                prefetch={false}
                 className='mt-1 text-lg font-bold transition-colors hover:text-primary'
               >
                 {activity.mediaTitle}

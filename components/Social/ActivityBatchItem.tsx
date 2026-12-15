@@ -107,6 +107,7 @@ export function SingleActivityRow({
               activity.mediaId,
               activity.mediaTitle
             )}
+            prefetch={false}
             className='text-[15px] font-bold transition-colors hover:text-primary'
           >
             {activity.mediaTitle}

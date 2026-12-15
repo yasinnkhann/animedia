@@ -86,6 +86,7 @@ export default function ReleaseCard({ item }: Props) {
       {/* Poster Image */}
       <Link
         href={detailsRoute}
+        prefetch={false}
         className='relative h-48 w-full shrink-0 overflow-hidden rounded-xl bg-zinc-900 sm:h-36 sm:w-24'
       >
         {imageUrl ? (
@@ -129,7 +130,7 @@ export default function ReleaseCard({ item }: Props) {
           </div>
 
           {/* Title */}
-          <Link href={detailsRoute}>
+          <Link href={detailsRoute} prefetch={false}>
             <h3 className='line-clamp-1 text-lg font-bold text-foreground transition-colors hover:text-primary'>
               {item.name}
             </h3>
@@ -201,6 +202,7 @@ export default function ReleaseCard({ item }: Props) {
 
           <Link
             href={detailsRoute}
+            prefetch={false}
             className='text-xs font-medium text-muted-foreground transition-colors hover:text-foreground'
           >
             View Details →

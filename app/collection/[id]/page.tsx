@@ -201,7 +201,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ id:
                     : `/game/${item.mediaId}`;
 
               return (
-                <Link key={item.id} href={linkUrl} className='group relative flex flex-col gap-2'>
+                <Link
+                  key={item.id}
+                  href={linkUrl}
+                  prefetch={false}
+                  className='group relative flex flex-col gap-2'
+                >
                   <div className='relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-border bg-card shadow-lg transition-transform duration-300 group-hover:-translate-y-2 group-hover:border-primary/50 group-hover:shadow-xl group-hover:shadow-primary/20'>
                     {(isOwner || isCollaborator) && (
                       <RemoveItemButton

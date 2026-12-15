@@ -110,6 +110,7 @@ export default function NotificationDropdown() {
                   <Link
                     key={notification.id}
                     href={getMediaUrl(notification)}
+                    prefetch={false}
                     onClick={() => handleNotificationClick(notification)}
                     className={`flex items-start gap-4 border-b border-border p-4 transition-colors hover:bg-muted ${
                       !notification.isRead ? 'bg-primary/5' : ''
