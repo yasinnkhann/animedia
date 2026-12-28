@@ -33,6 +33,7 @@ export interface AggregatedTargetEntry {
   tags: string[];
   notes: string | null;
   malIds: number[];
+  isActivelyWatching?: boolean;
 }
 
 export interface MalUnmatchedEntry {
@@ -90,7 +91,7 @@ const FRIBB_URLS = [
   'https://cdn.jsdelivr.net/gh/Fribb/anime-lists@master/anime-list-mini.json',
   'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json',
 ];
-const FRIBB_CACHE_KEY = 'mal:fribb:index:v1';
+const FRIBB_CACHE_KEY = 'mal:fribb:index:v2';
 const FRIBB_TTL_SECONDS = 24 * 60 * 60;
 const FALLBACK_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
 const NON_TRACKABLE_MAL_TYPES = new Set(['music', 'pv', 'cm']);
@@ -203,9 +204,12 @@ export async function getFribbMappingIndex(): Promise<Map<number, FribbCompactTu
     let tmdbId: number | null = null;
     let isTv: 0 | 1 | null = null;
 
-    if (typeof tmdbMovie === 'number' && entry.type === 'MOVIE') {
-      tmdbId = tmdbMovie;
-      isTv = 0;
+    if (entry.type === 'MOVIE') {
+      if (typeof tmdbMovie === 'number') {
+        tmdbId = tmdbMovie;
+        isTv = 0;
+      }
+      // Never map Fribb MOVIE entries onto a TV show's Season 0 specials; fall back to IMDb/TMDB movie lookup instead.
     } else if (typeof tmdbTv === 'number') {
       tmdbId = tmdbTv;
       isTv = 1;
@@ -247,14 +251,21 @@ function normalizeTitle(title: string): string {
     .trim();
 }
 
-function stripSeasonSuffix(title: string): string {
-  return title
-    .replace(
-      /\b(season\s*\d+|part\s*\d+|\d+(st|nd|rd|th)\s*season|final\s*season|the\s*final\s*chapters)\b/gi,
-      ''
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
+function stripSeasonSuffix(title: string, isMovie = false): string {
+  let cleaned = title.replace(
+    /\b(season\s*\d+|part\s*\d+|\d+(st|nd|rd|th)\s*season|final\s*season|the\s*final\s*chapters)\b/gi,
+    ''
+  );
+  if (isMovie) {
+    cleaned = cleaned.replace(/\b(the\s+)?(movie|film)\s*\d*\s*:?/gi, ' ');
+  }
+  return cleaned.replace(/\s+/g, ' ').trim();
+}
+
+const STOP_WORDS = new Set(['the', 'a', 'an', 'of', 'to', 'in', 'and', 'movie', 'film']);
+
+function tokenizeForMatch(normTitle: string): string[] {
+  return normTitle.split(' ').filter(t => t.length > 0 && !STOP_WORDS.has(t));
 }
 
 function extractYear(dateStr?: string | null): number | null {
@@ -289,18 +300,30 @@ function scoreTmdbCandidate(
   let bestTitleScore = 0;
   for (const rawTitle of malTitles) {
     const norm = normalizeTitle(rawTitle);
-    const stripped = normalizeTitle(stripSeasonSuffix(rawTitle));
+    const stripped = normalizeTitle(stripSeasonSuffix(rawTitle, isMovie));
+    const malTokens = tokenizeForMatch(stripped || norm);
     if (!norm) continue;
 
     for (const ct of candTitles) {
       if (ct === norm) {
         bestTitleScore = Math.max(bestTitleScore, 50);
       } else if (stripped && ct === stripped) {
-        bestTitleScore = Math.max(bestTitleScore, 42);
+        bestTitleScore = Math.max(bestTitleScore, 44);
       } else if (norm.length >= 4 && (ct.includes(norm) || norm.includes(ct))) {
         bestTitleScore = Math.max(bestTitleScore, 22);
       } else if (stripped.length >= 4 && (ct.includes(stripped) || stripped.includes(ct))) {
-        bestTitleScore = Math.max(bestTitleScore, 18);
+        bestTitleScore = Math.max(bestTitleScore, 20);
+      } else if (malTokens.length >= 2) {
+        const candTokens = tokenizeForMatch(ct);
+        if (candTokens.length >= 2) {
+          const candSet = new Set(candTokens);
+          const overlap = malTokens.filter(t => candSet.has(t)).length;
+          const containment = overlap / Math.min(malTokens.length, candTokens.length);
+          const jaccard = overlap / (malTokens.length + candTokens.length - overlap);
+          if (overlap >= 2 && containment >= 0.75 && jaccard >= 0.5) {
+            bestTitleScore = Math.max(bestTitleScore, Math.round(jaccard * 38));
+          }
+        }
       }
     }
   }
@@ -324,33 +347,52 @@ function scoreTmdbCandidate(
 
 async function resolveViaImdbFallback(
   imdbId: string,
-  preferMovie: boolean
+  preferMovie: boolean,
+  strictMediaType = false
 ): Promise<TmdbTargetMatch | null> {
+  const cacheKey = `mal:imdb:fallback:v2:${imdbId}:${preferMovie ? 'M' : 'S'}:${strictMediaType ? '1' : '0'}`;
+  try {
+    const cached = await redis.get(cacheKey);
+    if (cached) {
+      if (cached === 'NONE') return null;
+      return JSON.parse(cached) as TmdbTargetMatch;
+    }
+  } catch {}
+
+  let match: TmdbTargetMatch | null = null;
   try {
     const res = await tmdbClient.findByExternalId(imdbId, 'imdb_id');
     const movieHit = res?.movie_results?.[0];
     const tvHit = res?.tv_results?.[0];
 
-    if (preferMovie && movieHit?.id) {
-      return {
-        tmdbId: String(movieHit.id),
-        mediaType: 'MOVIE',
-        tmdbSeason: null,
-        episodeOffset: null,
-        matchedTitle: movieHit.title,
-      };
-    }
-    if (tvHit?.id) {
-      return {
+    if (preferMovie) {
+      if (movieHit?.id) {
+        match = {
+          tmdbId: String(movieHit.id),
+          mediaType: 'MOVIE',
+          tmdbSeason: null,
+          episodeOffset: null,
+          matchedTitle: movieHit.title,
+        };
+      } else if (!strictMediaType && tvHit?.id) {
+        match = {
+          tmdbId: String(tvHit.id),
+          mediaType: 'SHOW',
+          tmdbSeason: null,
+          episodeOffset: null,
+          matchedTitle: tvHit.name,
+        };
+      }
+    } else if (tvHit?.id) {
+      match = {
         tmdbId: String(tvHit.id),
         mediaType: 'SHOW',
         tmdbSeason: null,
         episodeOffset: null,
         matchedTitle: tvHit.name,
       };
-    }
-    if (movieHit?.id) {
-      return {
+    } else if (!strictMediaType && movieHit?.id) {
+      match = {
         tmdbId: String(movieHit.id),
         mediaType: 'MOVIE',
         tmdbSeason: null,
@@ -358,17 +400,26 @@ async function resolveViaImdbFallback(
         matchedTitle: movieHit.title,
       };
     }
+
+    try {
+      await redis.set(
+        cacheKey,
+        match ? JSON.stringify(match) : 'NONE',
+        'EX',
+        FALLBACK_CACHE_TTL_SECONDS
+      );
+    } catch {}
   } catch (err) {
     logger.warn('TMDB findByExternalId failed', {
       imdbId,
       error: err instanceof Error ? err.message : String(err),
     });
   }
-  return null;
+  return match;
 }
 
 async function resolveViaTmdbSearch(node: MalAnimeNode): Promise<TmdbTargetMatch | null> {
-  const cacheKey = `mal:tmdb:fallback:v1:${node.id}`;
+  const cacheKey = `mal:tmdb:fallback:v2:${node.id}`;
   try {
     const cached = await redis.get(cacheKey);
     if (cached) {
@@ -381,8 +432,8 @@ async function resolveViaTmdbSearch(node: MalAnimeNode): Promise<TmdbTargetMatch
   const rawQueries = [
     node.alternative_titles?.en,
     node.title,
-    stripSeasonSuffix(node.alternative_titles?.en || ''),
-    stripSeasonSuffix(node.title),
+    stripSeasonSuffix(node.alternative_titles?.en || '', isMovie),
+    stripSeasonSuffix(node.title, isMovie),
   ].filter((q): q is string => typeof q === 'string' && q.trim().length > 1);
 
   const uniqueQueries = Array.from(new Set(rawQueries.map(q => q.trim()))).slice(0, 3);
@@ -577,6 +628,16 @@ function pickCanonicalTitle(entries: ResolvedMalEntry[]): string {
   );
 }
 
+function isSideSpecialEntry(entry: ResolvedMalEntry): boolean {
+  const mType = entry.item.node.media_type;
+  return (
+    entry.match.tmdbSeason === 0 ||
+    ((mType === 'special' || mType === 'ova') &&
+      entry.match.tmdbSeason === null &&
+      (entry.match.episodeOffset ?? 0) === 0)
+  );
+}
+
 /**
  * Group resolved MAL entries by TMDB ID + media type, merging multi-season anime into a single Show entry.
  */
@@ -597,28 +658,12 @@ export function aggregateMalEntriesByTmdbTarget(
   for (const entries of groups.values()) {
     const { mediaType, tmdbId } = entries[0].match;
 
-    const hasMainEntries = entries.some(e => {
-      const mType = e.item.node.media_type;
-      if (e.match.tmdbSeason === 0) return false;
-      if (
-        (mType === 'special' || mType === 'ova') &&
-        e.match.tmdbSeason === null &&
-        (e.match.episodeOffset ?? 0) === 0
-      ) {
-        return false;
-      }
-      return true;
-    });
+    const mainEntries = entries.filter(e => !isSideSpecialEntry(e));
+    const hasMainEntries = mainEntries.length > 0;
+    const statusSourceEntries = hasMainEntries ? mainEntries : entries;
 
     const watchedEpisodes = entries.reduce((sum, e) => {
-      const mType = e.item.node.media_type;
-      const isSideSpecial =
-        e.match.tmdbSeason === 0 ||
-        ((mType === 'special' || mType === 'ova') &&
-          e.match.tmdbSeason === null &&
-          (e.match.episodeOffset ?? 0) === 0);
-
-      if (hasMainEntries && isSideSpecial) {
+      if (hasMainEntries && isSideSpecialEntry(e)) {
         return sum;
       }
 
@@ -629,7 +674,11 @@ export function aggregateMalEntriesByTmdbTarget(
     const status =
       mediaType === 'MOVIE'
         ? pickMergedMovieStatus(entries)
-        : pickMergedShowStatus(entries, watchedEpisodes);
+        : pickMergedShowStatus(statusSourceEntries, watchedEpisodes);
+
+    const isActivelyWatching = statusSourceEntries.some(
+      e => e.item.list_status.status === 'watching' || e.item.list_status.is_rewatching === true
+    );
 
     const rating = pickLatestValidRating(entries);
     const rewatchCount = Math.min(
@@ -656,6 +705,7 @@ export function aggregateMalEntriesByTmdbTarget(
       tags,
       notes,
       malIds: entries.map(e => e.item.node.id),
+      isActivelyWatching,
     });
   }
 
@@ -794,6 +844,17 @@ export function computeShowUpsertData(
       ? Math.min(incoming.currentEpisode, resolvedTotalEpisodes)
       : incoming.currentEpisode;
 
+  // When a show only became WATCHING from queued unaired sequel seasons (not active watching/rewatching),
+  // keep it COMPLETED if all aired episodes on TMDB are already watched.
+  const effectiveIncomingStatus: WatchStatus =
+    incoming.status === 'WATCHING' &&
+    !incoming.isActivelyWatching &&
+    typeof resolvedTotalEpisodes === 'number' &&
+    resolvedTotalEpisodes > 0 &&
+    clampedIncomingEpisodes >= resolvedTotalEpisodes
+      ? 'COMPLETED'
+      : incoming.status;
+
   const resolvedName = meta.name || existing?.name || incoming.fallbackTitle;
 
   if (!existing) {
@@ -802,7 +863,7 @@ export function computeShowUpsertData(
       data: {
         name: resolvedName,
         current_episode: clampedIncomingEpisodes,
-        status: incoming.status,
+        status: effectiveIncomingStatus,
         rating: incoming.rating,
         image: meta.image ?? null,
         release_date: meta.releaseDate ?? null,
@@ -823,7 +884,7 @@ export function computeShowUpsertData(
       ? {
           name: meta.name || existing.name,
           current_episode: clampedIncomingEpisodes,
-          status: incoming.status,
+          status: effectiveIncomingStatus,
           rating: incoming.rating,
           image: meta.image ?? existing.image ?? null,
           release_date: meta.releaseDate ?? existing.release_date ?? null,
@@ -837,7 +898,7 @@ export function computeShowUpsertData(
           current_episode: Math.max(existing.current_episode ?? 0, clampedIncomingEpisodes),
           status: resolveSmartStatus(
             existing.status,
-            incoming.status,
+            effectiveIncomingStatus,
             existing.current_episode ?? 0,
             clampedIncomingEpisodes,
             false
@@ -892,7 +953,8 @@ export async function syncMalToAnimedia(
     }
 
     const tuple = fribbIndex.get(item.node.id);
-    if (tuple && tuple[0] !== null && tuple[1] !== null) {
+    const isMovieNode = mediaType === 'movie';
+    if (tuple && tuple[0] !== null && tuple[1] !== null && !(isMovieNode && tuple[1] === 1)) {
       resolvedEntries.push({
         item,
         match: {
@@ -909,17 +971,18 @@ export async function syncMalToAnimedia(
   }
 
   // Cap live fallback searches to keep worst-case sync latency safely within serverless budgets.
-  const MAX_FALLBACK_RESOLUTIONS = 120;
+  const MAX_FALLBACK_RESOLUTIONS = 150;
   const fallbackTargets = needsFallbackSearch.slice(0, MAX_FALLBACK_RESOLUTIONS);
   const overflowUnmatched = needsFallbackSearch.slice(MAX_FALLBACK_RESOLUTIONS);
 
-  await mapWithConcurrency(fallbackTargets, 5, async item => {
+  await mapWithConcurrency(fallbackTargets, 6, async item => {
     const tuple = fribbIndex.get(item.node.id);
     const imdbId = tuple?.[4];
+    const isMovieNode = item.node.media_type === 'movie';
     let match: TmdbTargetMatch | null = null;
 
     if (imdbId) {
-      match = await resolveViaImdbFallback(imdbId, item.node.media_type === 'movie');
+      match = await resolveViaImdbFallback(imdbId, isMovieNode, isMovieNode);
     }
 
     if (!match) {
@@ -971,7 +1034,8 @@ export async function syncMalToAnimedia(
       !ex.image ||
       !ex.release_date ||
       ex.total_episodes === null ||
-      target.currentEpisode > ex.total_episodes
+      target.currentEpisode > ex.total_episodes ||
+      (target.status === 'WATCHING' && !target.isActivelyWatching)
     );
   });
 

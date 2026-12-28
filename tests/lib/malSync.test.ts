@@ -450,4 +450,214 @@ describe('syncMalToAnimedia end-to-end', () => {
 
     fetchSpy.mockRestore();
   });
+
+  it('keeps main show COMPLETED when Season 0 OVA or unaired sequel is PLAN_TO_WATCH and all aired eps are watched', () => {
+    const withSideOva = aggregateMalEntriesByTmdbTarget([
+      {
+        item: {
+          node: { id: 30, title: 'Neon Genesis Evangelion', media_type: 'tv' },
+          list_status: { status: 'completed', score: 8, num_episodes_watched: 26 },
+        },
+        match: { tmdbId: '890', mediaType: 'SHOW', tmdbSeason: 1, episodeOffset: null },
+      },
+      {
+        item: {
+          node: { id: 999, title: 'NGE Special', media_type: 'ova' },
+          list_status: { status: 'plan_to_watch', score: 0, num_episodes_watched: 0 },
+        },
+        match: { tmdbId: '890', mediaType: 'SHOW', tmdbSeason: 0, episodeOffset: null },
+      },
+    ]);
+
+    expect(withSideOva[0].status).toBe('COMPLETED');
+    expect(withSideOva[0].currentEpisode).toBe(26);
+
+    const existing: Show = {
+      id: '105248',
+      name: 'Cyberpunk: Edgerunners',
+      current_episode: 10,
+      status: 'WATCHING',
+      rating: 9,
+      image: '/cp.jpg',
+      release_date: '2022-09-13',
+      total_episodes: 10,
+      notes: null,
+      tags: [],
+      rewatch_count: 0,
+      userId: 'user-1',
+    };
+
+    const completedUnairedSequel = computeShowUpsertData(
+      existing,
+      {
+        tmdbId: '105248',
+        mediaType: 'SHOW',
+        fallbackTitle: 'Cyberpunk: Edgerunners',
+        status: 'WATCHING',
+        rating: 9,
+        currentEpisode: 10,
+        rewatchCount: 0,
+        tags: [],
+        notes: null,
+        malIds: [42310, 61990],
+        isActivelyWatching: false,
+      },
+      { totalEpisodes: 10 },
+      'smart_merge'
+    );
+
+    expect(completedUnairedSequel.action).toBe('updated');
+    expect(completedUnairedSequel.data?.status).toBe('COMPLETED');
+  });
+
+  it('routes Fribb MOVIE entries via IMDb/TMDB movie search instead of flipping completed shows to WATCHING', async () => {
+    mockPrismaShow.findMany.mockResolvedValue([
+      {
+        id: '890',
+        name: 'Neon Genesis Evangelion',
+        current_episode: 26,
+        status: 'WATCHING',
+        rating: 8,
+        image: '/nge.jpg',
+        release_date: '1995-10-04',
+        total_episodes: 26,
+        notes: null,
+        tags: [],
+        rewatch_count: 0,
+        userId: 'user-1',
+      } satisfies Show,
+    ]);
+
+    const fribbPayload = [
+      { mal_id: 30, type: 'TV', themoviedb_id: { tv: 890 }, season: { tmdb: 1 } },
+      {
+        mal_id: 2759,
+        type: 'MOVIE',
+        themoviedb_id: { tv: 890 },
+        imdb_id: ['tt0923811'],
+        season: { tmdb: 0 },
+      },
+      {
+        mal_id: 52742,
+        type: 'MOVIE',
+        themoviedb_id: { tv: 60863 },
+        imdb_id: ['tt3398540'],
+        season: { tmdb: 0 },
+      },
+    ];
+
+    const malPayload = {
+      data: [
+        {
+          node: { id: 30, title: 'Shinseiki Evangelion', media_type: 'tv', num_episodes: 26 },
+          list_status: { status: 'completed', score: 8, num_episodes_watched: 26 },
+        },
+        {
+          node: {
+            id: 2759,
+            title: 'Evangelion Movie 1: Jo',
+            alternative_titles: { en: 'Evangelion: 1.0 You Are (Not) Alone' },
+            media_type: 'movie',
+            num_episodes: 1,
+            start_date: '2007-09-01',
+          },
+          list_status: { status: 'plan_to_watch', score: 0, num_episodes_watched: 0 },
+        },
+        {
+          node: {
+            id: 52742,
+            title: 'Haikyuu!! Movie: Gomisuteba no Kessen',
+            alternative_titles: { en: 'Haikyu!! Movie: The Dumpster Battle' },
+            media_type: 'movie',
+            num_episodes: 1,
+            start_date: '2024-02-16',
+          },
+          list_status: { status: 'plan_to_watch', score: 0, num_episodes_watched: 0 },
+        },
+      ],
+      paging: {},
+    };
+
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async input => {
+      const url = String(input);
+      if (url.includes('api.myanimelist.net')) {
+        return new Response(JSON.stringify(malPayload), { status: 200 });
+      }
+      if (url.includes('anime-list-mini.json')) {
+        return new Response(JSON.stringify(fribbPayload), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    mockTmdb.findByExternalId.mockImplementation(async (imdbId: string) => {
+      if (imdbId === 'tt0923811') {
+        return {
+          movie_results: [{ id: 15137, title: 'Evangelion: 1.0 You Are (Not) Alone' }],
+          tv_results: [],
+        };
+      }
+      // Haikyuu movie carries TV show IMDb ID in Fribb
+      return {
+        movie_results: [],
+        tv_results: [{ id: 60863, name: 'Haikyu!!' }],
+      };
+    });
+
+    mockTmdb.searchMovies.mockResolvedValue({
+      results: [
+        {
+          id: 1012201,
+          title: 'HAIKYU!! The Dumpster Battle',
+          release_date: '2024-02-16',
+          genre_ids: [16],
+          popularity: 80,
+        },
+      ],
+    });
+
+    mockTmdb.getShowDetails.mockResolvedValue({
+      id: 890,
+      name: 'Neon Genesis Evangelion',
+      poster_path: '/nge.jpg',
+      first_air_date: '1995-10-04',
+      number_of_episodes: 26,
+      seasons: [],
+    });
+
+    mockTmdb.getMovieDetails.mockImplementation(async (id: string) => ({
+      id: Number(id),
+      title:
+        id === '15137' ? 'Evangelion: 1.0 You Are (Not) Alone' : 'HAIKYU!! The Dumpster Battle',
+      poster_path: `/${id}.jpg`,
+      release_date: id === '15137' ? '2007-09-01' : '2024-02-16',
+    }));
+
+    const result = await syncMalToAnimedia('user-1', 'yasinnkhann', 'smart_merge');
+
+    expect(result.summary.updated).toBe(1);
+    expect(result.summary.added).toBe(2);
+    expect(mockPrismaShow.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id_userId: { id: '890', userId: 'user-1' } },
+        update: expect.objectContaining({
+          status: 'COMPLETED',
+          current_episode: 26,
+        }),
+      })
+    );
+    expect(mockPrismaMovie.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id_userId: { id: '15137', userId: 'user-1' } },
+        create: expect.objectContaining({ status: 'PLAN_TO_WATCH' }),
+      })
+    );
+    expect(mockPrismaMovie.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id_userId: { id: '1012201', userId: 'user-1' } },
+        create: expect.objectContaining({ status: 'PLAN_TO_WATCH' }),
+      })
+    );
+
+    fetchSpy.mockRestore();
+  });
 });
