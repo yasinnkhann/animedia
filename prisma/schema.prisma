@@ -36,13 +36,15 @@ model Session {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String?   @unique
-  emailVerified DateTime? @map("email_verified")
-  image         String?
-  password      String?
-  created_at    DateTime  @default(now())
+  id              String    @id @default(cuid())
+  name            String?
+  email           String?   @unique
+  emailVerified   DateTime? @map("email_verified")
+  image           String?
+  password        String?
+  malUsername     String?   @map("mal_username")
+  malLastSyncedAt DateTime? @map("mal_last_synced_at")
+  created_at      DateTime  @default(now())
   accounts      Account[]
   sessions      Session[]
   movie         Movie[]

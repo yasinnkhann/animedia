@@ -24,6 +24,8 @@ jobs:
       THE_MOVIE_DB_API_KEY: dummy_tmdb_key
       IGDB_CLIENT_ID: dummy_igdb_client_id
       IGDB_CLIENT_SECRET: dummy_igdb_secret
+      MAL_CLIENT_ID: dummy_mal_client_id
+      MAL_CLIENT_SECRET: dummy_mal_secret
       TURBO_SMTP_HOST: smtp.gmail.com
       TURBO_SMTP_UNSECURE_PORT: 587
       TURBO_SMTP_SECURE_PORT: 465

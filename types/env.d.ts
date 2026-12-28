@@ -9,6 +9,8 @@ declare global {
       THE_MOVIE_DB_API_KEY: string;
       IGDB_CLIENT_ID: string;
       IGDB_CLIENT_SECRET: string;
+      MAL_CLIENT_ID?: string;
+      MAL_CLIENT_SECRET?: string;
       GOOGLE_CLIENT_ID: string;
       GOOGLE_CLIENT_SECRET: string;
       FACEBOOK_CLIENT_ID: string;

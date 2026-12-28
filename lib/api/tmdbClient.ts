@@ -485,6 +485,25 @@ export class TMDBClient extends HTTPClient {
       page: page ?? 1,
     });
   }
+
+  /**
+   * Find TMDB movies or TV shows by an external ID (e.g. IMDb or TVDB ID)
+   */
+  async findByExternalId(
+    externalId: string,
+    externalSource: 'imdb_id' | 'tvdb_id' = 'imdb_id',
+    language: string = 'en-US'
+  ) {
+    return this.fetchTMDB<{
+      movie_results: any[];
+      tv_results: any[];
+      tv_episode_results: any[];
+      tv_season_results: any[];
+    }>(`/find/${encodeURIComponent(externalId)}`, {
+      external_source: externalSource,
+      language,
+    });
+  }
 }
 
 /**

@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { RxCross1 } from 'react-icons/rx';
 import { BiChevronDown } from 'react-icons/bi';
 import { BsCalendarEvent } from 'react-icons/bs';
+import { FiSettings } from 'react-icons/fi';
 import { useSession, signOut } from 'next-auth/react';
 import Avatar from '@/components/ui/Avatar';
 import tinycolor from 'tinycolor2';
@@ -16,6 +17,7 @@ import { MOVIES_ITEMS, SHOWS_ITEMS, PEOPLE_ITEMS, GAME_ITEMS } from '@/utils/dro
 interface MobileNavProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenSettings?: () => void;
 }
 
 const AccordionItem = ({ title, items, routeType, onClose }: any) => {
@@ -59,7 +61,7 @@ const AccordionItem = ({ title, items, routeType, onClose }: any) => {
   );
 };
 
-const MobileNav = ({ isOpen, onClose }: MobileNavProps) => {
+const MobileNav = ({ isOpen, onClose, onOpenSettings }: MobileNavProps) => {
   const { data: session, status } = useSession();
   const pathname = usePathname();
 
@@ -185,15 +187,27 @@ const MobileNav = ({ isOpen, onClose }: MobileNavProps) => {
             </Link>
 
             {status === 'authenticated' && session && (
-              <>
-                <Link
-                  href='/friends'
-                  onClick={onClose}
-                  className='border-b border-border/50 py-4 text-lg font-medium text-foreground transition-colors hover:text-primary'
-                >
-                  Friends
-                </Link>
-              </>
+              <Link
+                href='/friends'
+                onClick={onClose}
+                className='border-b border-border/50 py-4 text-lg font-medium text-foreground transition-colors hover:text-primary'
+              >
+                Friends
+              </Link>
+            )}
+
+            {onOpenSettings && (
+              <button
+                type='button'
+                onClick={() => {
+                  onClose();
+                  onOpenSettings();
+                }}
+                className='flex items-center gap-2.5 border-b border-border/50 py-4 text-left text-lg font-medium text-foreground transition-colors hover:text-primary'
+              >
+                <FiSettings className='text-primary' size={19} />
+                <span>Settings</span>
+              </button>
             )}
           </div>
         </motion.div>

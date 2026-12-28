@@ -17,9 +17,10 @@ interface Props {
   name?: string;
   routeType?: string;
   isProfile?: boolean;
+  onSelect?: (key: string) => void;
 }
 
-const DropDownItem = ({ items, isProfile, name, routeType }: Props) => {
+const DropDownItem = ({ items, isProfile, name, routeType, onSelect }: Props) => {
   const { data: session } = useSession();
 
   const router = useRouter();
@@ -43,6 +44,10 @@ const DropDownItem = ({ items, isProfile, name, routeType }: Props) => {
   const handleMenuClick = (e: { key: string }) => {
     if (e.key === 'theme-switcher') {
       return;
+    }
+
+    if (onSelect) {
+      onSelect(e.key);
     }
 
     if (routeType) {

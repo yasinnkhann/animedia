@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Avatar from '@/components/ui/Avatar';
@@ -12,11 +12,13 @@ import {
   BiRightArrowAlt,
   BiShareAlt,
 } from 'react-icons/bi';
+import { FiRefreshCw } from 'react-icons/fi';
 import Link from 'next/link';
 import StatsDashboard from '@/app/stats/StatsDashboard';
 import ActivityFeed from '@/components/Profile/ActivityFeed';
 import MediaCard from '@/components/MediaCard/MediaCard';
 import ShareModal from '@/components/Media/ShareModal';
+import MalSyncModal from '@/components/MalSync/MalSyncModal';
 
 const ProfileMediaCardWrapper = ({ item, mediaType, index }: any) => {
   const [data, setData] = useState<any>({});
@@ -60,29 +62,54 @@ export default function UserProfileClient({ userId }: { userId: string }) {
   const [isFollowing, setIsFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isMalSyncModalOpen, setIsMalSyncModalOpen] = useState(false);
+
+  const loadProfileData = useCallback(async () => {
+    const res = await fetch(`/api/user/${userId}/profile`);
+    if (!res.ok) return null;
+    return res.json();
+  }, [userId]);
+
+  const applyProfileData = useCallback(
+    (data: any | null) => {
+      if (data) {
+        setProfile(data);
+        setIsFollowing(data.isFollowing);
+      } else {
+        router.push('/404');
+      }
+    },
+    [router]
+  );
+
+  const fetchProfile = useCallback(async () => {
+    try {
+      const data = await loadProfileData();
+      applyProfileData(data);
+    } catch (error) {
+      console.error('Error fetching profile:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadProfileData, applyProfileData]);
 
   useEffect(() => {
     if (status === 'loading') return;
-
-    const fetchProfile = async () => {
-      try {
-        const res = await fetch(`/api/user/${userId}/profile`);
-        if (res.ok) {
-          const data = await res.json();
-          setProfile(data);
-          setIsFollowing(data.isFollowing);
-        } else {
-          router.push('/404');
-        }
-      } catch (error) {
+    let active = true;
+    loadProfileData()
+      .then(data => {
+        if (active) applyProfileData(data);
+      })
+      .catch(error => {
         console.error('Error fetching profile:', error);
-      } finally {
-        setLoading(false);
-      }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
-
-    fetchProfile();
-  }, [userId, status, router]);
+  }, [status, loadProfileData, applyProfileData]);
 
   const toggleFollow = async () => {
     if (status === 'unauthenticated') {
@@ -200,6 +227,18 @@ export default function UserProfileClient({ userId }: { userId: string }) {
           </div>
 
           <div className='relative z-10 flex flex-wrap items-center gap-3'>
+            {isSelf && (
+              <button
+                type='button'
+                onClick={() => setIsMalSyncModalOpen(true)}
+                className='flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-5 py-3 font-bold text-primary shadow-sm backdrop-blur-md transition-all hover:bg-primary hover:text-white active:scale-95'
+                title='Sync watchlist from MyAnimeList'
+              >
+                <FiRefreshCw size={18} />
+                <span>Sync from MAL</span>
+              </button>
+            )}
+
             {/* Share Profile Button */}
             <button
               onClick={() => setIsShareModalOpen(true)}
@@ -358,6 +397,17 @@ export default function UserProfileClient({ userId }: { userId: string }) {
         type='PROFILE'
         ogImageUrl={ogImageUrl}
       />
+
+      {isSelf && (
+        <MalSyncModal
+          isOpen={isMalSyncModalOpen}
+          onClose={() => setIsMalSyncModalOpen(false)}
+          autoSyncIfConfigured={true}
+          onSyncSuccess={() => {
+            fetchProfile();
+          }}
+        />
+      )}
     </main>
   );
 }

@@ -13,17 +13,19 @@ import SearchBar from './Search/SearchBar';
 import { motion } from 'framer-motion';
 import { MOVIES_ITEMS, SHOWS_ITEMS, PEOPLE_ITEMS, GAME_ITEMS } from '@/utils/dropDownOptions';
 
-import ThemeSwitcher from './ThemeSwitcher';
 import { HiMenu } from 'react-icons/hi';
 import { BsCalendarEvent } from 'react-icons/bs';
+import { FiSettings } from 'react-icons/fi';
 import MobileNav from './MobileNav';
 import NotificationDropdown from './Notifications/NotificationDropdown';
+import SettingsModal from './Settings/SettingsModal';
 
 const Header = () => {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const [isSearchBtnClicked, setIsSearchBtnClicked] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const searchBarRef = useRef<HTMLInputElement>(null);
 
   if (status === 'loading') {
@@ -76,9 +78,6 @@ const Header = () => {
                   <span>Calendar</span>
                 </Link>
               </li>
-              <li className='flex items-center'>
-                <ThemeSwitcher />
-              </li>
             </ul>
             <ul
               id='right-section'
@@ -117,11 +116,21 @@ const Header = () => {
                   ))}
 
                 {status === 'unauthenticated' && (
-                  <div className='flex items-center gap-6'>
+                  <div className='flex items-center gap-5'>
+                    <button
+                      type='button'
+                      onClick={() => setIsSettingsOpen(true)}
+                      aria-label='Open Settings'
+                      title='Settings'
+                      className='flex items-center justify-center rounded-full p-1.5 text-foreground transition-colors hover:bg-muted hover:text-primary'
+                    >
+                      <FiSettings size={21} />
+                    </button>
                     {pathname !== '/auth/login' && (
                       <div
                         className='flex cursor-pointer items-center text-foreground transition-colors hover:text-primary'
                         onClick={() => signIn()}
+                        title='Sign In'
                       >
                         <BiLogIn size={30} />
                       </div>
@@ -157,11 +166,20 @@ const Header = () => {
                           key: 'friends',
                         },
                         {
+                          label: <span className='font-medium text-foreground'>Settings</span>,
+                          key: 'settings',
+                        },
+                        {
                           label: <span className='font-medium text-red-500'>Log Out</span>,
                           key: 'log-out',
                         },
                       ]}
                       isProfile={true}
+                      onSelect={key => {
+                        if (key === 'settings') {
+                          setIsSettingsOpen(true);
+                        }
+                      }}
                     />
                   </div>
                 )}
@@ -197,7 +215,12 @@ const Header = () => {
           </div>
         </motion.div>
       )}
-      <MobileNav isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
+      <MobileNav
+        isOpen={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+      />
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
     </>
   );
 };
